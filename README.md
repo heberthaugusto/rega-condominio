@@ -1,6 +1,6 @@
 # 🌿 Rega do Condomínio - Revezamento de Rega das Plantas
 
-> Aplicativo web progressivo (PWA) desenvolvido para organizar e automatizar o revezamento de rega das plantas de um condomínio, com calendário inteligente, registros em tempo real sincronizados entre moradores e notificações push automáticas.
+> Aplicativo web progressivo (PWA) que organiza o revezamento de rega das plantas de um condomínio. O calendário calcula sozinho quem rega em cada dia, os registros aparecem em tempo real para todos os moradores e o responsável recebe uma notificação no celular.
 
 [![HTML](https://img.shields.io/badge/HTML5-E34F26?style=flat&logo=html5&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/HTML)
 [![CSS](https://img.shields.io/badge/CSS3-1572B6?style=flat&logo=css3&logoColor=white)](https://developer.mozilla.org/en-US/docs/Web/CSS)
@@ -26,26 +26,28 @@
 
 ## 🎯 Sobre o Projeto
 
-O **Rega do Condomínio** nasceu da necessidade real de organizar o revezamento de rega das plantas de um condomínio de forma justa, transparente e automatizada - eliminando a dependência de grupos de WhatsApp e esquecimentos.
+O **Rega do Condomínio** nasceu da necessidade real de organizar o revezamento de rega das plantas de um condomínio de forma justa, transparente e automatizada, sem depender de grupos de WhatsApp nem da memória de cada um.
 
-O resultado é um PWA que funciona como um aplicativo nativo, com um calendário inteligente que calcula automaticamente quem rega em cada dia, sincroniza registros em tempo real entre todos os moradores via Firestore e envia notificações push automáticas para o responsável no dia anterior e no próprio dia da rega.
+O resultado é um PWA que funciona como um aplicativo nativo. O calendário calcula quem rega em cada dia, os registros são sincronizados em tempo real entre os moradores pelo Firestore e o responsável recebe notificações push na véspera e no próprio dia da rega.
 
 ---
 
 ## ✨ Funcionalidades Implementadas
+
+O número ao lado de alguns itens leva a uma nota, no fim da página, com mais detalhe.
 
 ### 📅 Calendário Inteligente
 - Cálculo automático do responsável de cada dia com base em regras configuráveis
 - Visualização mensal com navegação entre meses
 - Cada morador possui uma cor própria no calendário
 - Banner de destaque mostrando a próxima rega do usuário logado
-- Sincronização em tempo real via Firestore - todos veem o mesmo estado simultaneamente
+- Sincronização em tempo real pelo Firestore: todos veem o mesmo estado ao mesmo tempo
 
 ### 📋 Regras de Revezamento
-- Grupo A: molha 1 dia, folga 2 dias (intervalo de 3 dias entre regas)
-- Karina: domingo sim, domingo não - regra independente do Grupo A
-- Colisão com domingo da Karina: candidato na véspera (sábado), segunda ou terça após o domingo é remarcado para a quarta-feira (domingo+3)
-- Chuva: conta como dia regado - os 2 dias seguintes ficam dispensados e o próximo responsável vai para o 3º dia após a chuva
+- **Grupo A:** os moradores se revezam, com uma rega a cada 3 dias (rega 1 dia, folga 2)
+- **Karina:** rega em domingos alternados (um sim, um não), em regra independente do Grupo A
+- **Rega perto do domingo da Karina:** a vez do Grupo A é adiada para a quarta-feira seguinte[^colisao]
+- **Chuva:** conta como dia regado. Os 2 dias seguintes ficam dispensados e o próximo responsável rega no 3º dia após a chuva
 
 ### 💧 Registros de Rega
 - Confirmação de rega pelo próprio responsável
@@ -56,18 +58,18 @@ O resultado é um PWA que funciona como um aplicativo nativo, com um calendário
 - Todos os registros são visíveis para todos os moradores em tempo real
 
 ### 🔔 Notificações Push Automáticas
-- Notificação de véspera às 19h55 (Brasília): avisa o responsável do dia seguinte
-- Notificação no dia da rega às 7h55 (Brasília): lembra o responsável
-- Notificações enviadas apenas para o responsável do dia - não incomoda os demais
-- Suporte a múltiplos dispositivos por usuário (Android + iPhone simultâneos)
-- Implementado com Web Push nativo (VAPID) - compatível com Android Chrome e iOS Safari 16.4+
-- Disparado automaticamente via GitHub Actions (cron job)
+- Notificação de véspera às 20h (Brasília): avisa o responsável do dia seguinte
+- Notificação no dia da rega às 8h (Brasília): lembra o responsável
+- Lembrete final às 20h05, só para quem ainda não registrou a rega do dia
+- Notificações enviadas apenas para o responsável do dia, sem incomodar os demais
+- Suporte a vários dispositivos por usuário (Android e iPhone ao mesmo tempo)
+- Funciona no Android (Chrome) e no iPhone (Safari 16.4+), sem servidor próprio[^push]
 
 ### 🔐 Autenticação e segurança
 - Login por seleção de usuário + senha individual, validado pelo **Firebase Authentication** (e-mail e senha)
 - Nenhuma senha ou hash no código do aplicativo
 - Regras do Firestore exigem usuário autenticado para ler e gravar
-- Sessão persistente no aparelho - faz login uma única vez
+- Sessão persistente no aparelho: o morador faz login uma única vez
 - O envio de notificações (GitHub Actions) usa uma service account própria, sem expor credenciais no app
 
 ---
@@ -82,13 +84,13 @@ O resultado é um PWA que funciona como um aplicativo nativo, com um calendário
 | **Web Push nativo (VAPID)** | FCM Web Push não suporta iOS. A Web Push API nativa com VAPID funciona em Android Chrome e iOS Safari 16.4+ (com PWA instalado), cobrindo todos os dispositivos dos moradores. |
 | **GitHub Actions (cron)** | Disparo automático das notificações push sem necessidade de servidor dedicado. O workflow roda gratuitamente na infraestrutura do GitHub. |
 | **Algoritmo de calendário** | Lógica de datas implementada em JavaScript puro, sem bibliotecas. Replica o mesmo algoritmo no app e no workflow de notificações para garantir consistência. |
-| **GitHub Pages** | Hospedagem estática gratuita com HTTPS - necessário para Service Worker, câmera e Web Push. |
+| **GitHub Pages** | Hospedagem estática gratuita com HTTPS, necessário para Service Worker, câmera e Web Push. |
 
 ---
 
 ## 📐 Regras do Algoritmo de Calendário
 
-O calendário é gerado por uma função `buildSchedule` que aplica as seguintes regras em ordem de prioridade:
+O calendário é gerado pela função `buildSchedule`. Para cada vez do Grupo A, ela testa as regras abaixo em ordem de prioridade e, se alguma se aplica, empurra a rega para a data indicada:
 
 ```
 1. Chuva registrada no dia X
@@ -149,7 +151,7 @@ rega-condominio/
 - Conta no [Firebase](https://firebase.google.com/) com projeto criado
 - Repositório no GitHub com GitHub Pages ativado
 
-### 1. Firebase - Firestore e Authentication
+### 1. Firebase: Firestore e Authentication
 - Crie um projeto no Firebase Console e ative o **Firestore Database**
 - Em **Authentication → Sign-in method**, ative **E-mail/senha**
 - Em **Authentication → Users**, crie um usuário para cada morador com o e-mail `<id>@exemplo.app` (os ids estão na lista `USERS` do `index.html`; o domínio é apenas um identificador, não precisa existir)
@@ -166,10 +168,10 @@ match /rega/{document} {
 - Insira a chave pública no `index.html` (`VAPID_PUBLIC_KEY`)
 - Cadastre a chave privada como secret no GitHub: `VAPID_PRIVATE_KEY`
 
-### 3. GitHub Actions - Notificações
+### 3. GitHub Actions: notificações
 - Cadastre os secrets no repositório (**Settings → Secrets and variables → Actions**):
-  - `FIREBASE_PRIVATE_KEY` - chave privada da service account do Firebase
-  - `VAPID_PRIVATE_KEY` - chave privada VAPID gerada no passo anterior
+  - `FIREBASE_PRIVATE_KEY`: chave privada da service account do Firebase
+  - `VAPID_PRIVATE_KEY`: chave privada VAPID gerada no passo anterior
 - O workflow `.github/workflows/notificacoes.yaml` dispara automaticamente nos horários configurados
 
 ### 4. GitHub Pages
@@ -187,7 +189,7 @@ match /rega/{document} {
 4. Na tela de login, toque em **"🔔 Ativar alertas de rega"** e confirme a permissão
 
 ### iPhone
-1. Abra o **Safari** (obrigatório - não funciona pelo Chrome)
+1. Abra o **Safari** (obrigatório, não funciona pelo Chrome)
 2. Acesse o link do app
 3. Toque em compartilhar ↑ → **"Adicionar à Tela de Início"**
 4. Abra o app pelo ícone na tela inicial (não pelo Safari)
@@ -211,3 +213,11 @@ Desenvolvido por **Heberth Augusto**
 ---
 
 *Desenvolvido com IA generativa (Claude) como ferramenta de trabalho, com regras, revisão de código e validação em uso real pelo autor.*
+
+---
+
+## 📝 Notas
+
+[^colisao]: **Rega perto do domingo da Karina.** "Perto" significa o sábado anterior, o próprio domingo, a segunda ou a terça seguinte. Em qualquer desses casos a vez do Grupo A vai para a quarta-feira (domingo + 3 dias). Nos domingos que não são da Karina, o Grupo A rega normalmente.
+
+[^push]: **Notificações push.** Usa a Web Push API nativa com chaves VAPID, porque o FCM Web Push não atende o iPhone. No iPhone é preciso instalar o PWA na tela de início. O envio é disparado por um agendamento (cron) do GitHub Actions, que roda de graça na infraestrutura do GitHub.
